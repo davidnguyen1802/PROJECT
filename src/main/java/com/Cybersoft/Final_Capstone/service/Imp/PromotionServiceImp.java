@@ -1,5 +1,15 @@
 package com.Cybersoft.Final_Capstone.service.Imp;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+
 import com.Cybersoft.Final_Capstone.Entity.Booking;
 import com.Cybersoft.Final_Capstone.Entity.Promotion;
 import com.Cybersoft.Final_Capstone.Entity.Status;
@@ -20,16 +30,8 @@ import com.Cybersoft.Final_Capstone.repository.StatusRepository;
 import com.Cybersoft.Final_Capstone.repository.UserPromotionRepository;
 import com.Cybersoft.Final_Capstone.service.PromotionService;
 import com.Cybersoft.Final_Capstone.util.UpdateHelper;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.LocalDateTime;
-import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
@@ -39,19 +41,19 @@ public class PromotionServiceImp implements PromotionService {
 
     @Autowired
     private StatusRepository statusRepository;
-    
+
     @Autowired
     private BookingRepository bookingRepository;
-    
+
     @Autowired
     private UserPromotionRepository userPromotionRepository;
-    
+
     @Autowired
     private SecurityUtil securityUtil;
-    
+
     @Autowired
     private com.Cybersoft.Final_Capstone.repository.PropertyRepository propertyRepository;
-    
+
     @Override
     public void insertPromotion(PromotionRequest promotionRequest) {
         Promotion promotion = new Promotion();
@@ -78,37 +80,37 @@ public class PromotionServiceImp implements PromotionService {
     public PromotionDTO getPromotionByCode(String code) {
         Promotion promotion = promotionRepository.findByCodeAndStatus_Name(code, "ACTIVE")
                 .orElseThrow(()-> new DataNotFoundException("Promotion not found with code: " + code));
-        return PromotionMapper.toDTO(promotion);
-    }
 
-    @Override
-    public PromotionDTO getPromotionByName(String name) {
-        Promotion promotion = promotionRepository.findByNameAndStatus_Name(name, "ACTIVE")
-                .orElseThrow(()-> new DataNotFoundException("Promotion not found with name: " + name));
-        if(promotion.getStatus().getName().equals("Inactive")){
-            throw new InvalidException("Promotion is inactive with name: " + name);
+        // Runtime check
+        if (isPromotionExpired(promotion)) {
+            throw new InvalidException("Promotion has expired on: " + promotion.getEndDate());
         }
+
         return PromotionMapper.toDTO(promotion);
     }
 
     @Override
     public List<PromotionDTO> findAll() {
+        LocalDateTime now = LocalDateTime.now();
         return promotionRepository.findAll()
                 .stream()
                 .map(PromotionMapper::toDTO)
                 .filter(PromotionDTO::isActive)
+                .filter(dto -> dto.getEndDate() == null || !now.isAfter(dto.getEndDate())) // Filter runtime
                 .toList();
     }
 
     @Override
     public PageResponse<PromotionDTO> findAll(Pageable pageable) {
+        LocalDateTime now = LocalDateTime.now();
         Page<Promotion> promotionPage = promotionRepository.findAll(pageable);
-        
+
         List<PromotionDTO> promotionDTOs = promotionPage.getContent().stream()
                 .map(PromotionMapper::toDTO)
                 .filter(PromotionDTO::isActive)
+                .filter(dto -> dto.getEndDate() == null || !now.isAfter(dto.getEndDate())) // ✅ Filter runtime
                 .toList();
-        
+
         return PageResponse.<PromotionDTO>builder()
                 .content(promotionDTOs)
                 .currentPage(promotionPage.getNumber())
@@ -121,10 +123,10 @@ public class PromotionServiceImp implements PromotionService {
                 .build();
     }
     @Override
-    public void deletePromotion(String name) {
-        Promotion promotion = promotionRepository.findByNameAndStatus_Name(name, "ACTIVE")
-                .orElseThrow(()-> new DataNotFoundException("Promotion not found with name: " + name));
-        promotion.setStatus(new Status(1));
+    public void deletePromotion(String code) {
+        Promotion promotion = promotionRepository.findByCodeAndStatus_Name(code, "ACTIVE")
+                .orElseThrow(()-> new DataNotFoundException("Promotion not found with code: " + code));
+        promotion.setStatus(new Status(3)); // Set status to DELETED
         try {
             promotionRepository.save(promotion);
         } catch (Exception e) {
@@ -157,7 +159,7 @@ public class PromotionServiceImp implements PromotionService {
      * Called by FE when user selects promotion on booking form
      */
     @Override
-    public PromotionPreviewDTO validatePromotionForBooking(String code, Integer propertyId, 
+    public PromotionPreviewDTO validatePromotionForBooking(String code, Integer propertyId,
                                                            LocalDateTime checkIn, LocalDateTime checkOut) {
         try {
             // 1. Get current user
@@ -165,19 +167,19 @@ public class PromotionServiceImp implements PromotionService {
             if (currentUser == null) {
                 throw new InvalidException("User not authenticated");
             }
-            
+
             // 2. Get property and calculate original price
             com.Cybersoft.Final_Capstone.Entity.Property property = propertyRepository.findById(propertyId)
                     .orElseThrow(() -> new DataNotFoundException("Property not found with id: " + propertyId));
-            
+
             BigDecimal originalAmount = calculateOriginalPrice(property.getPricePerNight(), checkIn, checkOut);
-            
+
             // 3. Find UserPromotion for current user with this promotion code
             UserPromotion userPromotion = userPromotionRepository.findByUserAccountAndPromotionCode(
-                    currentUser.getId(), 
+                    currentUser.getId(),
                     code
             ).orElse(null);
-            
+
             if (userPromotion == null) {
                 return PromotionPreviewDTO.builder()
                         .isValid(false)
@@ -234,9 +236,9 @@ public class PromotionServiceImp implements PromotionService {
                             .promotionName(promotion.getName())
                             .isValid(false)
                             .errorMessage(String.format(
-                                "Promotion has reached its global usage limit (%d/%d used)",
-                                promotion.getTimesUsed(),
-                                promotion.getUsageLimit()
+                                    "Promotion has reached its global usage limit (%d/%d used)",
+                                    promotion.getTimesUsed(),
+                                    promotion.getUsageLimit()
                             ))
                             .build();
                 }
@@ -244,7 +246,7 @@ public class PromotionServiceImp implements PromotionService {
                 // ⚠️ Warning if this will be the LAST usage
                 if (potentialUsage == promotion.getUsageLimit()) {
                     log.warn("⚠️ Promotion '{}' will reach limit after this usage ({}/{})",
-                        promotion.getCode(), potentialUsage, promotion.getUsageLimit());
+                            promotion.getCode(), potentialUsage, promotion.getUsageLimit());
                 }
             }
 
@@ -258,7 +260,7 @@ public class PromotionServiceImp implements PromotionService {
                         .errorMessage("Promotion has not started yet. Starts at: " + promotion.getStartDate())
                         .build();
             }
-            
+
             if (now.isAfter(promotion.getEndDate())) {
                 return PromotionPreviewDTO.builder()
                         .promotionCode(code)
@@ -269,16 +271,16 @@ public class PromotionServiceImp implements PromotionService {
             }
 
             // 9. Validate minimum purchase limit
-            if (promotion.getMinPurchaseLimit() != null && 
-                originalAmount.compareTo(promotion.getMinPurchaseLimit()) < 0) {
+            if (promotion.getMinPurchaseLimit() != null &&
+                    originalAmount.compareTo(promotion.getMinPurchaseLimit()) < 0) {
                 return PromotionPreviewDTO.builder()
                         .promotionCode(code)
                         .promotionName(promotion.getName())
                         .originalAmount(originalAmount)
                         .isValid(false)
                         .errorMessage(String.format(
-                            "Booking amount (%.2f) does not meet minimum purchase requirement (%.2f)", 
-                            originalAmount, promotion.getMinPurchaseLimit()
+                                "Booking amount (%.2f) does not meet minimum purchase requirement (%.2f)",
+                                originalAmount, promotion.getMinPurchaseLimit()
                         ))
                         .build();
             }
@@ -286,7 +288,7 @@ public class PromotionServiceImp implements PromotionService {
             // 10. Calculate discount
             BigDecimal discountAmount = calculatePromoDiscount(promotion, originalAmount);
             BigDecimal finalAmount = originalAmount.subtract(discountAmount);
-            
+
             if (finalAmount.compareTo(BigDecimal.ZERO) < 0) {
                 finalAmount = BigDecimal.ZERO;
             }
@@ -313,50 +315,60 @@ public class PromotionServiceImp implements PromotionService {
                     .build();
         }
     }
-    
+
     /**
      * Helper: Calculate original price from property price and dates
      */
     private BigDecimal calculateOriginalPrice(BigDecimal pricePerNight, LocalDateTime checkIn, LocalDateTime checkOut) {
         long nights = java.time.temporal.ChronoUnit.DAYS.between(
-            checkIn.toLocalDate(), 
-            checkOut.toLocalDate()
+                checkIn.toLocalDate(),
+                checkOut.toLocalDate()
         );
-        
+
         if (nights <= 0) {
             throw new InvalidException("Check-out must be after check-in");
         }
-        
+
         return pricePerNight.multiply(BigDecimal.valueOf(nights));
     }
-    
+
     /**
      * Helper: Calculate discount amount based on promotion type
      */
     private BigDecimal calculatePromoDiscount(Promotion promotion, BigDecimal originalAmount) {
         BigDecimal discount;
-        
+
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
             discount = originalAmount.multiply(
-                promotion.getDiscountValue().divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                    promotion.getDiscountValue().divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
             );
-            
+
             // Apply max discount cap if set
-            if (promotion.getMaxDiscountAmount() != null && 
-                discount.compareTo(promotion.getMaxDiscountAmount()) > 0) {
+            if (promotion.getMaxDiscountAmount() != null &&
+                    discount.compareTo(promotion.getMaxDiscountAmount()) > 0) {
                 discount = promotion.getMaxDiscountAmount();
             }
         } else {
             // FIXED discount
             discount = promotion.getDiscountValue();
         }
-        
+
         // Ensure discount doesn't exceed original amount
         if (discount.compareTo(originalAmount) > 0) {
             discount = originalAmount;
         }
-        
+
         return discount;
+    }
+
+    /**
+     * Helper: Check if promotion is expired (runtime check)
+     */
+    private boolean isPromotionExpired(Promotion promotion) {
+        if (promotion.getEndDate() == null) {
+            return false;
+        }
+        return LocalDateTime.now().isAfter(promotion.getEndDate());
     }
 
     @Override
@@ -371,7 +383,7 @@ public class PromotionServiceImp implements PromotionService {
             if (currentUser == null) {
                 throw new InvalidException("User not authenticated");
             }
-            
+
             if (!booking.getUser().getId().equals(currentUser.getId())) {
                 throw new InvalidException("This booking does not belong to the current user");
             }
@@ -387,10 +399,10 @@ public class PromotionServiceImp implements PromotionService {
             // ==================== NEW LOGIC: Check UserPromotion ====================
             // 4. Find UserPromotion for current user with this promotion code
             UserPromotion userPromotion = userPromotionRepository.findByUserAccountAndPromotionCode(
-                    currentUser.getId(), 
+                    currentUser.getId(),
                     code
             ).orElse(null);
-            
+
             if (userPromotion == null) {
                 return PromotionPreviewDTO.builder()
                         .isValid(false)
@@ -456,7 +468,7 @@ public class PromotionServiceImp implements PromotionService {
                         .errorMessage("Promotion has not started yet. Starts at: " + promotion.getStartDate())
                         .build();
             }
-            
+
             if (now.isAfter(promotion.getEndDate())) {
                 return PromotionPreviewDTO.builder()
                         .promotionCode(code)
@@ -467,14 +479,14 @@ public class PromotionServiceImp implements PromotionService {
             }
 
             // 10. Validate min purchase
-            if (promotion.getMinPurchaseLimit() != null && 
-                booking.getTotalPrice().compareTo(promotion.getMinPurchaseLimit()) < 0) {
+            if (promotion.getMinPurchaseLimit() != null &&
+                    booking.getTotalPrice().compareTo(promotion.getMinPurchaseLimit()) < 0) {
                 return PromotionPreviewDTO.builder()
                         .promotionCode(code)
                         .promotionName(promotion.getName())
                         .isValid(false)
-                        .errorMessage(String.format("Booking amount (%.2f) does not meet minimum purchase requirement (%.2f)", 
-                            booking.getTotalPrice(), promotion.getMinPurchaseLimit()))
+                        .errorMessage(String.format("Booking amount (%.2f) does not meet minimum purchase requirement (%.2f)",
+                                booking.getTotalPrice(), promotion.getMinPurchaseLimit()))
                         .build();
             }
 
@@ -482,7 +494,7 @@ public class PromotionServiceImp implements PromotionService {
             BigDecimal originalAmount = booking.getTotalPrice();
             BigDecimal discountAmount = calculateDiscount(promotion, originalAmount);
             BigDecimal finalAmount = originalAmount.subtract(discountAmount);
-            
+
             // Ensure final amount doesn't go negative
             if (finalAmount.compareTo(BigDecimal.ZERO) < 0) {
                 finalAmount = BigDecimal.ZERO;
@@ -516,7 +528,7 @@ public class PromotionServiceImp implements PromotionService {
      */
     private BigDecimal calculateDiscount(Promotion promotion, BigDecimal originalAmount) {
         BigDecimal discount;
-        
+
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
             // Percentage discount: amount * (discountValue / 100)
             discount = originalAmount
@@ -526,18 +538,18 @@ public class PromotionServiceImp implements PromotionService {
             // Fixed discount
             discount = promotion.getDiscountValue();
         }
-        
+
         // Apply max discount cap if set
-        if (promotion.getMaxDiscountAmount() != null && 
-            discount.compareTo(promotion.getMaxDiscountAmount()) > 0) {
+        if (promotion.getMaxDiscountAmount() != null &&
+                discount.compareTo(promotion.getMaxDiscountAmount()) > 0) {
             discount = promotion.getMaxDiscountAmount();
         }
-        
+
         // Discount cannot exceed original amount
         if (discount.compareTo(originalAmount) > 0) {
             discount = originalAmount;
         }
-        
+
         return discount.setScale(2, RoundingMode.HALF_UP);
     }
 }

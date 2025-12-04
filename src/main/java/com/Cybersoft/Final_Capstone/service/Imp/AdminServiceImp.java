@@ -1,23 +1,51 @@
 package com.Cybersoft.Final_Capstone.service.Imp;
 
-import com.Cybersoft.Final_Capstone.Entity.*;
-import com.Cybersoft.Final_Capstone.dto.*;
-import com.Cybersoft.Final_Capstone.exception.DataNotFoundException;
-import com.Cybersoft.Final_Capstone.mapper.BookingMapper;
-import com.Cybersoft.Final_Capstone.mapper.PropertyMapper;
-import com.Cybersoft.Final_Capstone.mapper.UserAccountMapper;
-import com.Cybersoft.Final_Capstone.repository.*;
-import com.Cybersoft.Final_Capstone.service.AdminService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.*;
-import java.util.stream.Collectors;
+import com.Cybersoft.Final_Capstone.Entity.Booking;
+import com.Cybersoft.Final_Capstone.Entity.Promotion;
+import com.Cybersoft.Final_Capstone.Entity.Property;
+import com.Cybersoft.Final_Capstone.Entity.Role;
+import com.Cybersoft.Final_Capstone.Entity.Status;
+import com.Cybersoft.Final_Capstone.Entity.UserAccount;
+import com.Cybersoft.Final_Capstone.Entity.UserPromotion;
+import com.Cybersoft.Final_Capstone.Entity.UserReview;
+import com.Cybersoft.Final_Capstone.dto.BookingDTO;
+import com.Cybersoft.Final_Capstone.dto.HostStatisticsDTO;
+import com.Cybersoft.Final_Capstone.dto.PromotionDTO;
+import com.Cybersoft.Final_Capstone.dto.PropertyDTO;
+import com.Cybersoft.Final_Capstone.dto.ReviewDTO;
+import com.Cybersoft.Final_Capstone.dto.UpdateUserDTO;
+import com.Cybersoft.Final_Capstone.dto.UserAccountDTO;
+import com.Cybersoft.Final_Capstone.dto.UserPromotionDTO;
+import com.Cybersoft.Final_Capstone.dto.UserPromotionManagementDTO;
+import com.Cybersoft.Final_Capstone.exception.DataNotFoundException;
+import com.Cybersoft.Final_Capstone.mapper.BookingMapper;
+import com.Cybersoft.Final_Capstone.mapper.PropertyMapper;
+import com.Cybersoft.Final_Capstone.mapper.UserAccountMapper;
+import com.Cybersoft.Final_Capstone.repository.BookingRepository;
+import com.Cybersoft.Final_Capstone.repository.PromotionRepository;
+import com.Cybersoft.Final_Capstone.repository.PropertyRepository;
+import com.Cybersoft.Final_Capstone.repository.RoleRepository;
+import com.Cybersoft.Final_Capstone.repository.StatusRepository;
+import com.Cybersoft.Final_Capstone.repository.TransactionRepository;
+import com.Cybersoft.Final_Capstone.repository.UserAccountRepository;
+import com.Cybersoft.Final_Capstone.repository.UserPromotionRepository;
+import com.Cybersoft.Final_Capstone.repository.UserReviewRepository;
+import com.Cybersoft.Final_Capstone.service.AdminService;
 
 @Service
 public class AdminServiceImp implements AdminService {
@@ -42,6 +70,12 @@ public class AdminServiceImp implements AdminService {
 
     @Autowired
     private StatusRepository statusRepository;
+    
+    @Autowired
+    private UserPromotionRepository userPromotionRepository;
+    
+    @Autowired
+    private TransactionRepository transactionRepository;
 
     // ==================== Dashboard & Statistics ====================
 
@@ -359,17 +393,126 @@ public class AdminServiceImp implements AdminService {
     }
 
     @Override
+    public Page<UserPromotionManagementDTO> getUsersWithPromotionStats(Pageable pageable) {
+        Page<UserAccount> users = userAccountRepository.findAllUsersForPromotionManagement(pageable);
+        
+        return users.map(user -> {
+            // Get promotion count
+            Long promotionsCount = userPromotionRepository.countPromotionsByUserId(user.getId());
+            
+            // Get bookings count
+            Long bookingsCount = bookingRepository.countBookingsByUserId(user.getId());
+            
+            // Get total spent
+            BigDecimal totalSpent = transactionRepository.getTotalSpentByUserId(user.getId());
+            
+            // Get current promotion codes
+            List<String> promotionCodes = userPromotionRepository.findPromotionCodesByUserId(user.getId());
+            
+            return UserPromotionManagementDTO.builder()
+                    .userId(user.getId())
+                    .fullName(user.getFullName())
+                    .email(user.getEmail())
+                    .promotionsCount(promotionsCount != null ? promotionsCount.intValue() : 0)
+                    .bookingsCount(bookingsCount != null ? bookingsCount.intValue() : 0)
+                    .totalSpent(totalSpent != null ? totalSpent : BigDecimal.ZERO)
+                    .status(user.getStatus().getName())
+                    .currentPromotions(promotionCodes != null ? promotionCodes : new ArrayList<>())
+                    .build();
+        });
+    }
+
+    @Override
     @Transactional
-    public PromotionDTO changePromotionStatus(Integer promotionId, String statusName) {
-        Promotion promotion = promotionRepository.findById(promotionId)
-                .orElseThrow(() -> new DataNotFoundException("Promotion not found with id: " + promotionId));
-
-        Status status = statusRepository.findByName(statusName)
-                .orElseThrow(() -> new DataNotFoundException("Status not found: " + statusName));
-
-        promotion.setStatus(status);
-        Promotion savedPromotion = promotionRepository.save(promotion);
-        return toPromotionDTO(savedPromotion);
+    public com.Cybersoft.Final_Capstone.dto.AssignPromotionResponseDTO assignPromotionToUser(
+            com.Cybersoft.Final_Capstone.payload.request.AdminAssignPromotionRequest request) {
+        
+        Integer userId = request.getUserId();
+        String promotionCode = request.getPromotionCode();
+        
+        // 1. Check if user already has this promotion
+        if (userPromotionRepository.existsByUserIdAndPromotionCode(userId, promotionCode)) {
+            throw new RuntimeException("User already has this promotion code assigned: " + promotionCode);
+        }
+        
+        // 2. Get user
+        UserAccount user = userAccountRepository.findById(userId)
+            .orElseThrow(() -> new DataNotFoundException("User not found with ID: " + userId));
+        
+        // 3. Validate user status
+        if ("DELETED".equals(user.getStatus().getName())) {
+            throw new RuntimeException("Cannot assign promotion to deleted user");
+        }
+        
+        // 4. Get promotion by code
+        Promotion promotion = promotionRepository.findByCode(promotionCode)
+            .orElseThrow(() -> new DataNotFoundException("Promotion not found with code: " + promotionCode));
+        
+        // 5. Validate promotion is active
+        if (!"ACTIVE".equals(promotion.getStatus().getName())) {
+            throw new RuntimeException("Cannot assign inactive promotion. Promotion status: " + promotion.getStatus().getName());
+        }
+        
+        // 6. Check if promotion is still valid (not expired)
+        LocalDateTime now = LocalDateTime.now();
+        if (promotion.getEndDate() != null && promotion.getEndDate().isBefore(now)) {
+            throw new RuntimeException("Cannot assign expired promotion. End date: " + promotion.getEndDate());
+        }
+        
+        // 7. Create new user promotion
+        UserPromotion userPromotion = new UserPromotion();
+        userPromotion.setUserAccount(user);
+        userPromotion.setPromotion(promotion);
+        userPromotion.setAssignedAt(LocalDateTime.now());
+        
+        // Set expiration date
+        if (promotion.getRemainingDays() != null && promotion.getRemainingDays() > 0) {
+            userPromotion.setExpiresAt(LocalDateTime.now().plusDays(promotion.getRemainingDays()));
+        } else if (promotion.getEndDate() != null) {
+            userPromotion.setExpiresAt(promotion.getEndDate());
+        }
+        
+        // Set status to ACTIVE
+        Status activeStatus = statusRepository.findByName("ACTIVE")
+            .orElseThrow(() -> new DataNotFoundException("Status ACTIVE not found"));
+        userPromotion.setStatus(activeStatus);
+        userPromotion.setIsLocked(false);
+        
+        // 8. Save
+        UserPromotion savedUserPromotion = userPromotionRepository.save(userPromotion);
+        
+        // 9. Build response
+        return com.Cybersoft.Final_Capstone.dto.AssignPromotionResponseDTO.builder()
+                .userPromotionId(savedUserPromotion.getId())
+                .userId(user.getId())
+                .userFullName(user.getFullName())
+                .userEmail(user.getEmail())
+                .promotionId(promotion.getId())
+                .promotionCode(promotion.getCode())
+                .promotionName(promotion.getName())
+                .assignedAt(savedUserPromotion.getAssignedAt())
+                .expiresAt(savedUserPromotion.getExpiresAt())
+                .status(savedUserPromotion.getStatus().getName())
+                .build();
+    }
+    
+    @Override
+    @Transactional
+    public void removePromotionFromUser(Integer userId, String promotionCode) {
+        // 1. Check if user has this promotion
+        UserPromotion userPromotion = userPromotionRepository
+            .findByUserAccountAndPromotionCode(userId, promotionCode)
+            .orElseThrow(() -> new RuntimeException(
+                "User does not have this promotion assigned. UserId: " + userId + ", PromotionCode: " + promotionCode
+            ));
+        
+        // 2. Check if promotion has been used (has usage records)
+        if (userPromotion.getUsages() != null && !userPromotion.getUsages().isEmpty()) {
+            throw new RuntimeException("Cannot remove promotion that has already been used by the user");
+        }
+        
+        // 3. Delete the user promotion
+        userPromotionRepository.delete(userPromotion);
     }
 
     // ==================== Review Management ====================
@@ -485,7 +628,43 @@ public class AdminServiceImp implements AdminService {
         dto.setDescription(promotion.getDescription());
         dto.setDiscountValue(promotion.getDiscountValue() != null ? promotion.getDiscountValue().toString() : "0");
         dto.setDiscountType(promotion.getDiscountType() != null ? promotion.getDiscountType().name() : "");
+
+        // Map dates
+        dto.setStartDate(promotion.getStartDate());
+        dto.setEndDate(promotion.getEndDate());
+
+        // Map usage limits
+        dto.setUsageLimit(promotion.getUsageLimit() != null ? promotion.getUsageLimit() : -1);
+        dto.setTimesUsed(promotion.getTimesUsed() != null ? promotion.getTimesUsed() : 0);
+
+        // Map timestamps
+        dto.setCreatedAt(promotion.getCreatedAt());
+        dto.setUpdatedAt(promotion.getUpdatedAt());
+
+        // Map active status
         dto.setActive("ACTIVE".equals(promotion.getStatus().getName()));
+
+        // Map user promotions (empty list if null)
+        List<UserPromotionDTO> userPromotionList = promotion.getUserPromotions() != null
+            ? promotion.getUserPromotions().stream().map(up -> {
+                com.Cybersoft.Final_Capstone.dto.UserPromotionDTO upDto = new com.Cybersoft.Final_Capstone.dto.UserPromotionDTO();
+                upDto.setId(up.getId());
+                upDto.setUserId(up.getUserAccount().getId());
+                upDto.setUserName(up.getUserAccount().getFullName());
+                upDto.setPromotionCode(promotion.getCode());
+                upDto.setPromotionName(promotion.getName());
+                upDto.setAssignedDate(up.getAssignedAt());
+                upDto.setExpiresDate(up.getExpiresAt());
+                upDto.setActive("ACTIVE".equals(up.getStatus().getName()));
+                return upDto;
+            }).toList()
+            : java.util.Collections.emptyList();
+
+        dto.setUserPromotions(userPromotionList);
+
+        // Đếm số lượng người dùng đã được gán promotion
+        dto.setTotalAssignedUsers(userPromotionList.size());
+
         return dto;
     }
 

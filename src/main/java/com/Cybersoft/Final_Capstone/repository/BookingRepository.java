@@ -1,15 +1,16 @@
 package com.Cybersoft.Final_Capstone.repository;
 
-import com.Cybersoft.Final_Capstone.Entity.Booking;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
+import com.Cybersoft.Final_Capstone.Entity.Booking;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaSpecificationExecutor<Booking> {
@@ -47,6 +48,12 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
     // Find bookings by status
     List<Booking> findByStatus_Name(String statusName);
 
+    /**
+     * Count total bookings by user
+     */
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.user.id = :userId")
+    Long countBookingsByUserId(@Param("userId") Integer userId);
+    
     // Find bookings by host (property owner)
     @Query("SELECT b FROM Booking b WHERE b.property.host.id = :hostId ORDER BY b.createdAt DESC")
     List<Booking> findByHostId(@Param("hostId") Integer hostId);

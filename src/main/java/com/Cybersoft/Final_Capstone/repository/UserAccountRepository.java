@@ -1,6 +1,7 @@
 package com.Cybersoft.Final_Capstone.repository;
 
-import com.Cybersoft.Final_Capstone.Entity.UserAccount;
+import java.util.Optional;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
+import com.Cybersoft.Final_Capstone.Entity.UserAccount;
 
 @Repository
 public interface UserAccountRepository extends JpaRepository<UserAccount, Integer> {
@@ -35,4 +36,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Intege
     Page<UserAccount> findAll(@Param("keyword") String keyword, Pageable pageable);
     boolean existsByPhone(String phone);
     Optional<UserAccount> findByPhone(String phone);
+    
+    /**
+     * Get users with promotion statistics for admin management
+     * Returns users with ACTIVE or INACTIVE status
+     */
+    @Query("SELECT u FROM UserAccount u WHERE " +
+            "u.status.name IN ('ACTIVE', 'INACTIVE') " +
+            "ORDER BY u.id DESC")
+    Page<UserAccount> findAllUsersForPromotionManagement(Pageable pageable);
 }

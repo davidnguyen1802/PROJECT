@@ -21,5 +21,6 @@ public class PromotionDTO {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<UserPromotionDTO> userPromotions;
+    private int totalAssignedUsers; // Số lượng người dùng đã được gán promotion
 
 }

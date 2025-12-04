@@ -1,11 +1,9 @@
 package com.Cybersoft.Final_Capstone.controller;
 
-import com.Cybersoft.Final_Capstone.dto.*;
-import com.Cybersoft.Final_Capstone.payload.request.AdminAssignPromotionRequest;
-import com.Cybersoft.Final_Capstone.payload.response.BaseResponse;
-import com.Cybersoft.Final_Capstone.service.AdminService;
-import com.Cybersoft.Final_Capstone.service.UserPromotionService;
-import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,11 +12,30 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
+import com.Cybersoft.Final_Capstone.dto.BookingDTO;
+import com.Cybersoft.Final_Capstone.dto.HostStatisticsDTO;
+import com.Cybersoft.Final_Capstone.dto.PromotionDTO;
+import com.Cybersoft.Final_Capstone.dto.PropertyDTO;
+import com.Cybersoft.Final_Capstone.dto.ReviewDTO;
+import com.Cybersoft.Final_Capstone.dto.UpdateUserDTO;
+import com.Cybersoft.Final_Capstone.dto.UserAccountDTO;
+import com.Cybersoft.Final_Capstone.dto.UserPromotionManagementDTO;
+import com.Cybersoft.Final_Capstone.payload.request.AdminAssignPromotionRequest;
+import com.Cybersoft.Final_Capstone.payload.response.BaseResponse;
+import com.Cybersoft.Final_Capstone.service.AdminService;
+
+import jakarta.validation.Valid;
 
 /**
  * Admin Controller - Full System Access
@@ -33,9 +50,6 @@ public class AdminController {
 
     @Autowired
     private AdminService adminService;
-
-    @Autowired
-    private UserPromotionService userPromotionService;
 
     // ==================== Dashboard & Statistics ====================
 
@@ -339,18 +353,31 @@ public class AdminController {
     }
 
     /**
-     * Change promotion status
-     * PATCH /admin/promotions/{promotionId}/status
+     * Get users with promotion statistics
+     * GET /admin/promotions/users
+     * 
+     * Returns paginated list of users with:
+     * - Full name, email
+     * - Number of promotions assigned
+     * - Number of bookings made
+     * - Total amount spent
+     * - Current status
+     * - List of promotion codes
+     * 
+     * Note: Frontend handles sorting for better UX (no page reload)
      */
-    @PatchMapping("/promotions/{promotionId}/status")
-    public ResponseEntity<?> changePromotionStatus(
-            @PathVariable Integer promotionId,
-            @RequestParam String statusName) {
-        PromotionDTO promotion = adminService.changePromotionStatus(promotionId, statusName);
+    @GetMapping("/promotions/users")
+    public ResponseEntity<?> getUsersWithPromotionStats(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<UserPromotionManagementDTO> users = adminService.getUsersWithPromotionStats(pageable);
         BaseResponse response = new BaseResponse();
         response.setCode(200);
-        response.setMessage("Promotion status changed successfully");
-        response.setData(promotion);
+        response.setMessage("Users with promotion statistics retrieved successfully");
+        response.setData(users);
         return ResponseEntity.ok(response);
     }
 
@@ -358,22 +385,76 @@ public class AdminController {
      * Assign promotion to a specific user
      * POST /admin/promotions/assign
      *
-     * Admin can assign any promotion to any user
+     * Admin can assign any promotion to any user with validations:
+     * - Check if user already has this promotion
+     * - Validate user status (not DELETED)
+     * - Validate promotion is ACTIVE and not expired
      *
      * @param request Contains userId and promotionCode
-     * @return Created UserPromotionDTO
+     * @return AssignPromotionResponseDTO with assignment details
      */
     @PostMapping("/promotions/assign")
     public ResponseEntity<?> assignPromotionToUser(@Valid @RequestBody AdminAssignPromotionRequest request) {
-        UserPromotionDTO userPromotion = userPromotionService.assignPromotionToUser(
-                request.getUserId(),
-                request.getPromotionCode()
-        );
-        BaseResponse response = new BaseResponse();
-        response.setCode(201);
-        response.setMessage("Promotion assigned successfully");
-        response.setData(userPromotion);
-        return ResponseEntity.status(201).body(response);
+        try {
+            com.Cybersoft.Final_Capstone.dto.AssignPromotionResponseDTO result = 
+                adminService.assignPromotionToUser(request);
+            
+            BaseResponse response = new BaseResponse();
+            response.setCode(201);
+            response.setMessage("Promotion assigned to user successfully");
+            response.setData(result);
+            return ResponseEntity.status(201).body(response);
+        } catch (RuntimeException e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(400);
+            response.setMessage(e.getMessage());
+            response.setData(null);
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(500);
+            response.setMessage("An error occurred while assigning promotion: " + e.getMessage());
+            response.setData(null);
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+    
+    /**
+     * Remove promotion from user
+     * DELETE /admin/promotions/remove
+     *
+     * Admin can remove promotion from user if:
+     * - User has the promotion
+     * - Promotion has not been used yet
+     *
+     * @param userId User ID
+     * @param promotionCode Promotion code
+     */
+    @DeleteMapping("/promotions/remove")
+    public ResponseEntity<?> removePromotionFromUser(
+            @RequestParam Integer userId,
+            @RequestParam String promotionCode) {
+        try {
+            adminService.removePromotionFromUser(userId, promotionCode);
+            
+            BaseResponse response = new BaseResponse();
+            response.setCode(200);
+            response.setMessage("Promotion removed from user successfully");
+            response.setData(null);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(400);
+            response.setMessage(e.getMessage());
+            response.setData(null);
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(500);
+            response.setMessage("An error occurred while removing promotion: " + e.getMessage());
+            response.setData(null);
+            return ResponseEntity.status(500).body(response);
+        }
     }
 
     // ==================== Review Management ====================

@@ -1,11 +1,14 @@
 package com.Cybersoft.Final_Capstone.repository;
 
-import com.Cybersoft.Final_Capstone.Entity.Transaction;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
-
 import java.util.List;
 import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import com.Cybersoft.Final_Capstone.Entity.Transaction;
 
 @Repository
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
@@ -30,4 +33,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     // Find transaction by booking ID and payment status
     Transaction findByBookingIdAndPaymentStatus(Integer bookingId, String paymentStatus);
+    
+    /**
+     * Calculate total spent amount by user (only SUCCESS transactions)
+     * Query directly from user_id column in transaction table
+     */
+    @Query(value = "SELECT COALESCE(SUM(total_amount), 0) FROM transaction " +
+            "WHERE user_id = :userId AND payment_status = 'SUCCESS'",
+            nativeQuery = true)
+    java.math.BigDecimal getTotalSpentByUserId(@Param("userId") Integer userId);
 }

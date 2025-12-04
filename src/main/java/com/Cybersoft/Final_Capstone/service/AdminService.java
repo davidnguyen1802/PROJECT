@@ -1,12 +1,20 @@
 package com.Cybersoft.Final_Capstone.service;
 
-import com.Cybersoft.Final_Capstone.dto.*;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import com.Cybersoft.Final_Capstone.dto.BookingDTO;
+import com.Cybersoft.Final_Capstone.dto.HostStatisticsDTO;
+import com.Cybersoft.Final_Capstone.dto.PromotionDTO;
+import com.Cybersoft.Final_Capstone.dto.PropertyDTO;
+import com.Cybersoft.Final_Capstone.dto.ReviewDTO;
+import com.Cybersoft.Final_Capstone.dto.UpdateUserDTO;
+import com.Cybersoft.Final_Capstone.dto.UserAccountDTO;
+import com.Cybersoft.Final_Capstone.dto.UserPromotionManagementDTO;
 
 /**
  * Admin Service Interface
@@ -40,7 +48,10 @@ public interface AdminService {
     
     // Promotion Management
     Page<PromotionDTO> getAllPromotions(String status, Pageable pageable);
-    PromotionDTO changePromotionStatus(Integer promotionId, String statusName);
+    Page<UserPromotionManagementDTO> getUsersWithPromotionStats(Pageable pageable);
+    com.Cybersoft.Final_Capstone.dto.AssignPromotionResponseDTO assignPromotionToUser(
+            com.Cybersoft.Final_Capstone.payload.request.AdminAssignPromotionRequest request);
+    void removePromotionFromUser(Integer userId, String promotionCode);
     
     // Review Management
     Page<ReviewDTO> getAllReviews(Integer propertyId, Pageable pageable);
