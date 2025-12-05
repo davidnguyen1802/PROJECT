@@ -457,6 +457,112 @@ public class AdminController {
         }
     }
 
+    // ==================== Host Management ====================
+
+    /**
+     * Get hosts with statistics
+     * GET /admin/hosts
+     * 
+     * Returns paginated list of hosts with:
+     * - Host info (name, email, phone, joined date)
+     * - Number of properties owned
+     * - Total bookings across all properties
+     * - Total revenue from successful transactions
+     * - Current status
+     * 
+     * Note: Frontend handles sorting for better UX (no page reload)
+     */
+    @GetMapping("/hosts")
+    public ResponseEntity<?> getHostsWithStatistics(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<com.Cybersoft.Final_Capstone.dto.HostManagementDTO> hosts = 
+            adminService.getHostsWithStatistics(pageable);
+        
+        BaseResponse response = new BaseResponse();
+        response.setCode(200);
+        response.setMessage("Hosts with statistics retrieved successfully");
+        response.setData(hosts);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Suspend host account
+     * PATCH /admin/hosts/{hostId}/suspend
+     *
+     * Sets host account status to INACTIVE (ID = 2)
+     * - Suspended hosts cannot login to the system
+     * - All properties of the host are automatically set to UNAVAILABLE (ID = 5)
+     * - Properties will be hidden from all public APIs (search, filter, top properties, etc.)
+     * - Properties cannot be booked by guests
+     *
+     * @param hostId Host user ID
+     */
+    @PatchMapping("/hosts/{hostId}/suspend")
+    public ResponseEntity<?> suspendHostAccount(@PathVariable Integer hostId) {
+        try {
+            adminService.suspendHostAccount(hostId);
+            
+            BaseResponse response = new BaseResponse();
+            response.setCode(200);
+            response.setMessage("Host account suspended successfully");
+            response.setData(null);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(400);
+            response.setMessage(e.getMessage());
+            response.setData(null);
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(500);
+            response.setMessage("An error occurred while suspending host account: " + e.getMessage());
+            response.setData(null);
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+
+    /**
+     * Unsuspend (reactivate) host account
+     * PATCH /admin/hosts/{hostId}/unsuspend
+     *
+     * Sets host account status to ACTIVE (ID = 1)
+     * - Host can login again after unsuspension
+     * - All properties of the host are automatically set to AVAILABLE (ID = 4)
+     * - Properties will appear in public APIs again
+     * - Properties can be booked by guests again
+     *
+     * @param hostId Host user ID
+     */
+    @PatchMapping("/hosts/{hostId}/unsuspend")
+    public ResponseEntity<?> unsuspendHostAccount(@PathVariable Integer hostId) {
+        try {
+            adminService.unsuspendHostAccount(hostId);
+            
+            BaseResponse response = new BaseResponse();
+            response.setCode(200);
+            response.setMessage("Host account unsuspended successfully");
+            response.setData(null);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(400);
+            response.setMessage(e.getMessage());
+            response.setData(null);
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            BaseResponse response = new BaseResponse();
+            response.setCode(500);
+            response.setMessage("An error occurred while unsuspending host account: " + e.getMessage());
+            response.setData(null);
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+
     // ==================== Review Management ====================
 
     /**

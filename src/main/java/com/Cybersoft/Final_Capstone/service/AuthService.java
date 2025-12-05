@@ -35,34 +35,7 @@ public interface AuthService {
      * @return Avatar URL path
      */
     String uploadAvatar(Integer userId, MultipartFile avatar);
-    
-    /**
-     * Initiate password reset process by sending reset email
-     * @param email User's email address
-     * @return Success message
-     */
-    String forgotPassword(String email);
-    
-    /**
-     * Reset password using valid reset token
-     * @param token Password reset token
-     * @param newPassword New password to set
-     * @return Success message
-     */
-    String resetPassword(String token, String newPassword);
-    
-    /**
-     * Validate password reset token
-     * @param token Password reset token
-     * @return true if valid, false otherwise
-     */
-    boolean validatePasswordResetToken(String token);
-    
-    /**
-     * Sign out user by revoking their current token
-     * @param token JWT token to revoke
-     * @return Success message
-     */
+
     String signOut(String token);
     
     /**

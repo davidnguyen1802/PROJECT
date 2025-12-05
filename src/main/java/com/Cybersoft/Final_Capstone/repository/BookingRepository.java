@@ -54,6 +54,12 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
     @Query("SELECT COUNT(b) FROM Booking b WHERE b.user.id = :userId")
     Long countBookingsByUserId(@Param("userId") Integer userId);
     
+    /**
+     * Count total bookings for all properties of a host
+     */
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.property.host.id = :hostId")
+    Long countBookingsByHostId(@Param("hostId") Integer hostId);
+    
     // Find bookings by host (property owner)
     @Query("SELECT b FROM Booking b WHERE b.property.host.id = :hostId ORDER BY b.createdAt DESC")
     List<Booking> findByHostId(@Param("hostId") Integer hostId);

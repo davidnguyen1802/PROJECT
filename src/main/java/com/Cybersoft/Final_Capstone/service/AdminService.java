@@ -53,6 +53,11 @@ public interface AdminService {
             com.Cybersoft.Final_Capstone.payload.request.AdminAssignPromotionRequest request);
     void removePromotionFromUser(Integer userId, String promotionCode);
     
+    // Host Management
+    Page<com.Cybersoft.Final_Capstone.dto.HostManagementDTO> getHostsWithStatistics(Pageable pageable);
+    void suspendHostAccount(Integer hostId);
+    void unsuspendHostAccount(Integer hostId);
+    
     // Review Management
     Page<ReviewDTO> getAllReviews(Integer propertyId, Pageable pageable);
     void deleteReview(Integer reviewId);

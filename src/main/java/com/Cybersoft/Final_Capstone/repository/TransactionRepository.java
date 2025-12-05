@@ -42,4 +42,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             "WHERE user_id = :userId AND payment_status = 'SUCCESS'",
             nativeQuery = true)
     java.math.BigDecimal getTotalSpentByUserId(@Param("userId") Integer userId);
+    
+    /**
+     * Calculate total revenue for all properties of a host (only SUCCESS transactions)
+     * Joins transaction -> booking -> property to filter by host
+     */
+    @Query(value = "SELECT COALESCE(SUM(t.total_amount), 0) FROM transaction t " +
+            "JOIN booking b ON t.booking_id = b.id " +
+            "JOIN property p ON b.property_id = p.id " +
+            "WHERE p.host_id = :hostId AND t.payment_status = 'SUCCESS'",
+            nativeQuery = true)
+    java.math.BigDecimal getTotalRevenueByHostId(@Param("hostId") Integer hostId);
 }

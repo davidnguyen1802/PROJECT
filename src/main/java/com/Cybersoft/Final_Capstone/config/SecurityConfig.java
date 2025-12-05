@@ -45,8 +45,14 @@ public class SecurityConfig {
                     Integer userId = Integer.parseInt(subject);
                     Optional<UserAccount> userById = userAccountRepository.findById(userId);
                     if (userById.isPresent()) {
+                        UserAccount user = userById.get();
+                        // Check if account is suspended (status ID = 2 means INACTIVE)
+                        if (user.getStatus() != null && user.getStatus().getId() == 2) {
+                            logger.warn("❌ User account is suspended: {}", userId);
+                            throw new UsernameNotFoundException("Account is suspended");
+                        }
                         logger.info("✅ User loaded by ID: {}", userId);
-                        return userById.get();
+                        return user;
                     }
                     logger.warn("User not found by ID: {}", userId);
                 } catch (NumberFormatException e) {
@@ -58,22 +64,40 @@ public class SecurityConfig {
             // 2) Legacy fallback: Find by email
             Optional<UserAccount> userByEmail = userAccountRepository.findByEmail(subject);
             if (userByEmail.isPresent()) {
+                UserAccount user = userByEmail.get();
+                // Check if account is suspended
+                if (user.getStatus() != null && user.getStatus().getId() == 2) {
+                    logger.warn("❌ User account is suspended: {}", subject);
+                    throw new UsernameNotFoundException("Account is suspended");
+                }
                 logger.info("✅ User loaded by email (legacy): {}", subject);
-                return userByEmail.get();
+                return user;
             }
 
             // 3) Legacy fallback: Find by username
             Optional<UserAccount> userByUsername = userAccountRepository.findByUsername(subject);
             if (userByUsername.isPresent()) {
+                UserAccount user = userByUsername.get();
+                // Check if account is suspended
+                if (user.getStatus() != null && user.getStatus().getId() == 2) {
+                    logger.warn("❌ User account is suspended: {}", subject);
+                    throw new UsernameNotFoundException("Account is suspended");
+                }
                 logger.info("✅ User loaded by username (legacy): {}", subject);
-                return userByUsername.get();
+                return user;
             }
 
             // 4) Legacy fallback: Find by phone (if available)
             Optional<UserAccount> userByPhone = userAccountRepository.findByPhone(subject);
             if (userByPhone.isPresent()) {
+                UserAccount user = userByPhone.get();
+                // Check if account is suspended
+                if (user.getStatus() != null && user.getStatus().getId() == 2) {
+                    logger.warn("❌ User account is suspended: {}", subject);
+                    throw new UsernameNotFoundException("Account is suspended");
+                }
                 logger.info("✅ User loaded by phone (legacy): {}", subject);
-                return userByPhone.get();
+                return user;
             }
 
             // If user not found by any method, throw exception

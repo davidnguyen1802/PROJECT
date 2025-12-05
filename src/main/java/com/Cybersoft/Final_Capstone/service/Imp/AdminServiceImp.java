@@ -448,15 +448,32 @@ public class AdminServiceImp implements AdminService {
         Promotion promotion = promotionRepository.findByCode(promotionCode)
             .orElseThrow(() -> new DataNotFoundException("Promotion not found with code: " + promotionCode));
         
-        // 5. Validate promotion is active
-        if (!"ACTIVE".equals(promotion.getStatus().getName())) {
-            throw new RuntimeException("Cannot assign inactive promotion. Promotion status: " + promotion.getStatus().getName());
+        // 5. Validate promotion status - Check both ID and name
+        // Status ID = 2 means INACTIVE - cannot assign
+        if (promotion.getStatus().getId() == 2) {
+            throw new RuntimeException("Cannot assign INACTIVE promotion (status ID: 2). Promotion code: " + promotionCode);
         }
         
-        // 6. Check if promotion is still valid (not expired)
+        // Also check by name for safety
+        if ("INACTIVE".equals(promotion.getStatus().getName()) || "DELETED".equals(promotion.getStatus().getName())) {
+            throw new RuntimeException("Cannot assign promotion with status: " + promotion.getStatus().getName());
+        }
+        
+        // Status must be ACTIVE (ID = 1)
+        if (promotion.getStatus().getId() != 1 && !"ACTIVE".equals(promotion.getStatus().getName())) {
+            throw new RuntimeException("Promotion must be ACTIVE to assign. Current status: " + promotion.getStatus().getName() + " (ID: " + promotion.getStatus().getId() + ")");
+        }
+        
+        // 6. Check if promotion end date is still valid (not expired)
         LocalDateTime now = LocalDateTime.now();
-        if (promotion.getEndDate() != null && promotion.getEndDate().isBefore(now)) {
-            throw new RuntimeException("Cannot assign expired promotion. End date: " + promotion.getEndDate());
+        if (promotion.getEndDate() != null) {
+            if (promotion.getEndDate().isBefore(now)) {
+                throw new RuntimeException("Cannot assign expired promotion. End date: " + promotion.getEndDate() + ", Current time: " + now);
+            }
+            // Also check if end date is today but already passed
+            if (promotion.getEndDate().toLocalDate().isBefore(now.toLocalDate())) {
+                throw new RuntimeException("Cannot assign promotion that ended on: " + promotion.getEndDate().toLocalDate());
+            }
         }
         
         // 7. Create new user promotion
@@ -513,6 +530,114 @@ public class AdminServiceImp implements AdminService {
         
         // 3. Delete the user promotion
         userPromotionRepository.delete(userPromotion);
+    }
+
+    // Host Management
+
+    @Override
+    public Page<com.Cybersoft.Final_Capstone.dto.HostManagementDTO> getHostsWithStatistics(Pageable pageable) {
+        Page<UserAccount> hosts = userAccountRepository.findAllHostsForManagement(pageable);
+        
+        return hosts.map(host -> {
+            // Get properties count
+            Long propertiesCount = propertyRepository.countByHostId(host.getId());
+            
+            // Get total bookings count for all host's properties
+            Long totalBookings = bookingRepository.countBookingsByHostId(host.getId());
+            
+            // Get total revenue from all successful transactions of host's bookings
+            BigDecimal totalRevenue = transactionRepository.getTotalRevenueByHostId(host.getId());
+            
+            return com.Cybersoft.Final_Capstone.dto.HostManagementDTO.builder()
+                    .hostId(host.getId())
+                    .fullName(host.getFullName())
+                    .email(host.getEmail())
+                    .phone(host.getPhone())
+                    .joinedDate(host.getCreateDate())
+                    .propertiesCount(propertiesCount != null ? propertiesCount.intValue() : 0)
+                    .totalBookings(totalBookings != null ? totalBookings.intValue() : 0)
+                    .totalRevenue(totalRevenue != null ? totalRevenue : BigDecimal.ZERO)
+                    .status(host.getStatus().getName())
+                    .build();
+        });
+    }
+
+    @Override
+    @Transactional
+    public void suspendHostAccount(Integer hostId) {
+        // 1. Get host account
+        UserAccount host = userAccountRepository.findById(hostId)
+            .orElseThrow(() -> new DataNotFoundException("Host not found with ID: " + hostId));
+        
+        // 2. Verify user is a host
+        if (!"HOST".equalsIgnoreCase(host.getRole().getName())) {
+            throw new RuntimeException("User is not a HOST. User ID: " + hostId + ", Role: " + host.getRole().getName());
+        }
+        
+        // 3. Check if already suspended
+        if (host.getStatus().getId() == 2) {
+            throw new RuntimeException("Host account is already suspended");
+        }
+        
+        // 4. Get INACTIVE status (ID = 2)
+        Status inactiveStatus = statusRepository.findById(2)
+            .orElseThrow(() -> new DataNotFoundException("Status INACTIVE not found"));
+        
+        // 5. Suspend host account
+        host.setStatus(inactiveStatus);
+        userAccountRepository.save(host);
+        
+        // 6. Set all properties of this host to UNAVAILABLE (ID = 5)
+        List<Property> hostProperties = propertyRepository.findByHostId(hostId);
+        if (hostProperties != null && !hostProperties.isEmpty()) {
+            // Get UNAVAILABLE status (ID = 5) for properties
+            Status unavailableStatus = statusRepository.findById(5)
+                .orElseThrow(() -> new DataNotFoundException("Status UNAVAILABLE not found"));
+            
+            for (Property property : hostProperties) {
+                property.setStatus(unavailableStatus);
+            }
+            propertyRepository.saveAll(hostProperties);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void unsuspendHostAccount(Integer hostId) {
+        // 1. Get host account
+        UserAccount host = userAccountRepository.findById(hostId)
+            .orElseThrow(() -> new DataNotFoundException("Host not found with ID: " + hostId));
+        
+        // 2. Verify user is a host
+        if (!"HOST".equalsIgnoreCase(host.getRole().getName())) {
+            throw new RuntimeException("User is not a HOST. User ID: " + hostId + ", Role: " + host.getRole().getName());
+        }
+        
+        // 3. Check if already active
+        if (host.getStatus().getId() == 1) {
+            throw new RuntimeException("Host account is already active");
+        }
+        
+        // 4. Get ACTIVE status (ID = 1)
+        Status activeStatus = statusRepository.findById(1)
+            .orElseThrow(() -> new DataNotFoundException("Status ACTIVE not found"));
+        
+        // 5. Activate host account
+        host.setStatus(activeStatus);
+        userAccountRepository.save(host);
+        
+        // 6. Set all properties of this host to AVAILABLE (ID = 4)
+        List<Property> hostProperties = propertyRepository.findByHostId(hostId);
+        if (hostProperties != null && !hostProperties.isEmpty()) {
+            // Get AVAILABLE status (ID = 4) for properties
+            Status availableStatus = statusRepository.findById(4)
+                .orElseThrow(() -> new DataNotFoundException("Status AVAILABLE not found"));
+            
+            for (Property property : hostProperties) {
+                property.setStatus(availableStatus);
+            }
+            propertyRepository.saveAll(hostProperties);
+        }
     }
 
     // ==================== Review Management ====================

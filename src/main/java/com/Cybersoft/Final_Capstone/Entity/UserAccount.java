@@ -129,7 +129,11 @@ public class UserAccount implements UserDetails, OAuth2User {
 
     @Override
     public boolean isAccountNonLocked() {
-        return UserDetails.super.isAccountNonLocked();
+        // Check if account is suspended (status ID = 2 means INACTIVE)
+        if (this.status != null && this.status.getId() == 2) {
+            return false; // Account is locked/suspended
+        }
+        return true;
     }
 
     @Override
@@ -139,7 +143,11 @@ public class UserAccount implements UserDetails, OAuth2User {
 
     @Override
     public boolean isEnabled() {
-        return UserDetails.super.isEnabled();
+        // Check if account is active (status ID = 1 means ACTIVE)
+        if (this.status != null) {
+            return this.status.getId() == 1;
+        }
+        return false;
     }
 
     @Override

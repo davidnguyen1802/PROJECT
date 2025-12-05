@@ -45,4 +45,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Intege
             "u.status.name IN ('ACTIVE', 'INACTIVE') " +
             "ORDER BY u.id DESC")
     Page<UserAccount> findAllUsersForPromotionManagement(Pageable pageable);
+    
+    /**
+     * Get all hosts for admin host management
+     * Returns users with HOST role
+     */
+    @Query("SELECT u FROM UserAccount u WHERE " +
+            "LOWER(u.role.name) = 'host' " +
+            "ORDER BY u.id DESC")
+    Page<UserAccount> findAllHostsForManagement(Pageable pageable);
 }

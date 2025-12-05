@@ -9,11 +9,9 @@ import com.Cybersoft.Final_Capstone.payload.request.SignInRequest;
 import com.Cybersoft.Final_Capstone.payload.request.SignUpRequest;
 import com.Cybersoft.Final_Capstone.repository.*;
 import com.Cybersoft.Final_Capstone.service.AuthService;
-import com.Cybersoft.Final_Capstone.service.EmailService;
 import com.Cybersoft.Final_Capstone.service.FileStorageService;
 import com.Cybersoft.Final_Capstone.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,9 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.lang.IllegalArgumentException;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 public class AuthServiceImp implements AuthService {
@@ -48,12 +44,6 @@ public class AuthServiceImp implements AuthService {
     private FileStorageService fileStorageService;
 
     @Autowired
-    private PasswordResetTokenRepository passwordResetTokenRepository;
-
-    @Autowired
-    private EmailService emailService;
-
-    @Autowired
     private JwtTokenUtil jwtTokenUtil;
 
     @Autowired
@@ -61,9 +51,6 @@ public class AuthServiceImp implements AuthService {
 
     @Autowired
     private TokenService tokenService;
-
-    @Value("${password-reset.token-expiration}")
-    private Long tokenExpirationMs;
 
     @Transactional
     @Override
@@ -160,73 +147,6 @@ public class AuthServiceImp implements AuthService {
         return avatarPath;
     }
 
-    @Transactional
-    @Override
-    public String forgotPassword(String email) {
-        // Find user by email
-        UserAccount user = userAccountRepository.findByEmail(email)
-                .orElseThrow(() -> new DataNotFoundException("No account found with email: " + email));
-
-        // Delete any existing reset tokens for this user
-        passwordResetTokenRepository.deleteByUserAccount(user);
-
-        // Generate unique reset token
-        String token = UUID.randomUUID().toString();
-
-        // Calculate expiry date (current time + configured expiration)
-        LocalDateTime expiryDate = LocalDateTime.now().plusSeconds(tokenExpirationMs / 1000);
-
-        // Create and save password reset token
-        PasswordResetToken resetToken = new PasswordResetToken();
-        resetToken.setToken(token);
-        resetToken.setUserAccount(user);
-        resetToken.setExpiryDate(expiryDate);
-        resetToken.setUsed(false);
-        resetToken.setCreatedAt(LocalDateTime.now());
-
-        passwordResetTokenRepository.save(resetToken);
-
-        // Send password reset email
-        emailService.sendPasswordResetEmail(user.getEmail(), token, user.getFullName());
-
-        return "Password reset link has been sent to your email address";
-    }
-
-    @Transactional
-    @Override
-    public String resetPassword(String token, String newPassword) {
-        // Find token
-        PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(token)
-                .orElseThrow(() -> new InvalidException("Invalid password reset token"));
-
-        // Check if token is expired
-        if (resetToken.isExpired()) {
-            throw new InvalidException("Password reset token has expired. Please request a new one.");
-        }
-
-        // Check if token has been used
-        if (resetToken.isUsed()) {
-            throw new InvalidException("This password reset token has already been used");
-        }
-
-        // Get user and update password
-        UserAccount user = resetToken.getUserAccount();
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
-        userAccountRepository.save(user);
-
-        // Mark token as used
-        resetToken.setUsed(true);
-        passwordResetTokenRepository.save(resetToken);
-
-        return "Password has been reset successfully. You can now sign in with your new password.";
-    }
-
-    @Override
-    public boolean validatePasswordResetToken(String token) {
-        return passwordResetTokenRepository.findByToken(token)
-                .map(resetToken -> !resetToken.isExpired() && !resetToken.isUsed())
-                .orElse(false);
-    }
 
     @Override
     public String signOut(String token) {

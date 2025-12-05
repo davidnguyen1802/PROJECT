@@ -310,67 +310,6 @@ public class AuthenticationController {
     }
 
     /**
-     * Get Current User endpoint
-     * GET /auth/me
-     *
-     * Returns the current authenticated user's info from Bearer token
-     * NO cookie reading - only Authorization header
-     */
-//    @GetMapping("/me")
-//    public ResponseEntity<?> getCurrentUser(
-//            @RequestHeader(name = "Authorization", required = false) String authHeader
-//    ) {
-//        try {
-//            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-//                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-//                        ResponseObject.builder()
-//                                .message("No authentication token found")
-//                                .status(HttpStatus.UNAUTHORIZED)
-//                                .build()
-//                );
-//            }
-//
-//            String token = authHeader.substring(7);
-//
-//            // Validate token
-//            if (jwtTokenUtil.isTokenExpired(token)) {
-//                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-//                        ResponseObject.builder()
-//                                .message("Access token expired. Please call /auth/refresh.")
-//                                .status(HttpStatus.UNAUTHORIZED)
-//                                .build()
-//                );
-//            }
-//
-//            Integer userId = jwtTokenUtil.getUserId(token);
-//
-//            if (userId == null) {
-//                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-//                        ResponseObject.builder()
-//                                .message("Invalid token")
-//                                .status(HttpStatus.UNAUTHORIZED)
-//                                .build()
-//                );
-//            }
-//
-//            return ResponseEntity.ok().body(
-//                    ResponseObject.builder()
-//                            .message("User ID retrieved successfully")
-//                            .data(userId)
-//                            .status(HttpStatus.OK)
-//                            .build()
-//            );
-//        } catch (Exception e) {
-//            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-//                    ResponseObject.builder()
-//                            .message("Invalid or expired token")
-//                            .status(HttpStatus.UNAUTHORIZED)
-//                            .build()
-//            );
-//        }
-//    }
-
-    /**
      * Sign out endpoint
      * POST /auth/logout
      *

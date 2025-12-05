@@ -18,7 +18,7 @@ import java.util.Set;
  * 3. Public Content Endpoints (Read-only)
  * 4. System Endpoints
  *
- * USAGE:
+ * USAzGE:
  * - JwtTokenFilter.isBypassToken() uses this to determine if endpoint requires auth
  * - Update this file when adding new public endpoints
  *

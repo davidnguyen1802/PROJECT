@@ -1,8 +1,8 @@
 package com.Cybersoft.Final_Capstone.repository;
 
-import com.Cybersoft.Final_Capstone.Entity.Property;
-import com.Cybersoft.Final_Capstone.Enum.PropertyType;
-import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -12,12 +12,20 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Optional;
+import com.Cybersoft.Final_Capstone.Entity.Property;
+import com.Cybersoft.Final_Capstone.Enum.PropertyType;
+
+import jakarta.persistence.LockModeType;
 @Repository
 public interface PropertyRepository extends JpaRepository<Property, Integer>, JpaSpecificationExecutor<Property> {
     // Keep only actively used methods
     List<Property> findByHostId(Integer hostId); // Used by HostService
+    
+    /**
+     * Count total properties by host
+     */
+    @Query("SELECT COUNT(p) FROM Property p WHERE p.host.id = :hostId")
+    Long countByHostId(@Param("hostId") Integer hostId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Property p where p.id = :id")
