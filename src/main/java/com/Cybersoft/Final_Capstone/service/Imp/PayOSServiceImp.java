@@ -1,16 +1,16 @@
 package com.Cybersoft.Final_Capstone.service.Imp;
 
-import com.Cybersoft.Final_Capstone.Entity.Booking;
-import com.Cybersoft.Final_Capstone.Entity.Transaction;
-import com.Cybersoft.Final_Capstone.config.PayOSConfig;
-import com.Cybersoft.Final_Capstone.exception.PayOSException;
-import com.Cybersoft.Final_Capstone.payload.request.PayOSItemRequest;
-import com.Cybersoft.Final_Capstone.payload.request.PayOSPaymentRequest;
-import com.Cybersoft.Final_Capstone.payload.response.PayOSPaymentData;
-import com.Cybersoft.Final_Capstone.payload.response.PayOSPaymentResponse;
-import com.Cybersoft.Final_Capstone.repository.BookingRepository;
-import com.Cybersoft.Final_Capstone.repository.TransactionRepository;
-import com.Cybersoft.Final_Capstone.service.PayOSService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.List;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
@@ -24,15 +24,17 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
-import java.util.List;
+import com.Cybersoft.Final_Capstone.Entity.Booking;
+import com.Cybersoft.Final_Capstone.Entity.Transaction;
+import com.Cybersoft.Final_Capstone.config.PayOSConfig;
+import com.Cybersoft.Final_Capstone.exception.PayOSException;
+import com.Cybersoft.Final_Capstone.payload.request.PayOSItemRequest;
+import com.Cybersoft.Final_Capstone.payload.request.PayOSPaymentRequest;
+import com.Cybersoft.Final_Capstone.payload.response.PayOSPaymentData;
+import com.Cybersoft.Final_Capstone.payload.response.PayOSPaymentResponse;
+import com.Cybersoft.Final_Capstone.repository.BookingRepository;
+import com.Cybersoft.Final_Capstone.repository.TransactionRepository;
+import com.Cybersoft.Final_Capstone.service.PayOSService;
 
 @Service
 public class PayOSServiceImp implements PayOSService {
@@ -266,9 +268,9 @@ public class PayOSServiceImp implements PayOSService {
             return;
         }
 
-        // ⚠️ IMPORTANT: orderId now uses custom orderCode (booking.getId() or booking.getId()+"Retry"+N)
+        // IMPORTANT: orderId now uses custom orderCode (booking.getId() or booking.getId()+"Retry"+N)
         // This ensures PayOS receives unique orderCode for each retry attempt
-        LOGGER.info("💾 Creating transaction for booking #{} with orderId: {}", booking.getId(), orderCode);
+        LOGGER.info("Creating transaction for booking #{} with orderId: {}", booking.getId(), orderCode);
 
         Transaction transaction = new Transaction();
         transaction.setUser(booking.getUser());
@@ -279,7 +281,7 @@ public class PayOSServiceImp implements PayOSService {
         transaction.setMessage(paymentData.getMessage());
 
         Transaction savedTransaction = transactionRepository.save(transaction);
-        LOGGER.info("✅ Transaction saved: ID={}, OrderId={}, Status={}",
+        LOGGER.info("Transaction saved: ID={}, OrderId={}, Status={}",
             savedTransaction.getId(), savedTransaction.getOrderId(), savedTransaction.getPaymentStatus());
     }
 
@@ -291,8 +293,8 @@ public class PayOSServiceImp implements PayOSService {
             String rawData = String.format("amount=%d&cancelUrl=%s&description=%s&orderCode=%d&returnUrl=%s",
                     amount, cancelUrl, description, orderCode, returnUrl);
 
-            LOGGER.info("🔐 Signature raw data: {}", rawData);
-            LOGGER.info("🔑 Checksum key length: {}", payOSConfig.getChecksumKey().length());
+            LOGGER.info("Signature raw data: {}", rawData);
+            LOGGER.info("Checksum key length: {}", payOSConfig.getChecksumKey().length());
 
             Mac mac = Mac.getInstance(HMAC_SHA256);
             SecretKeySpec secretKeySpec = new SecretKeySpec(

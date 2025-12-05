@@ -1,5 +1,21 @@
 package com.Cybersoft.Final_Capstone.service.Imp;
 
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.Cybersoft.Final_Capstone.Entity.Booking;
 import com.Cybersoft.Final_Capstone.Entity.PromotionUsage;
 import com.Cybersoft.Final_Capstone.Entity.Status;
@@ -13,18 +29,9 @@ import com.Cybersoft.Final_Capstone.repository.StatusRepository;
 import com.Cybersoft.Final_Capstone.repository.TransactionRepository;
 import com.Cybersoft.Final_Capstone.repository.UserPromotionRepository;
 import com.Cybersoft.Final_Capstone.service.PaymentWebhookService;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -54,14 +61,14 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
             // 2. success field can be true, null, or missing (for test webhooks)
             boolean isSuccess = "00".equals(webhookRequest.getCode()) || Boolean.TRUE.equals(webhookRequest.getSuccess());
 
-            // ✅ SIGNATURE VERIFICATION ENABLED
+            // SIGNATURE VERIFICATION ENABLED
             // Note: If testing locally and signature verification fails,
             // you can temporarily disable by commenting out the block below
             if (!verifySignature(webhookRequest)) {
                 log.error("❌ Invalid webhook signature for orderCode: {}", webhookRequest.getData().getOrderCode());
                 throw new RuntimeException("Invalid webhook signature");
             }
-            log.info("✅ Webhook signature verified successfully");
+            log.info("Webhook signature verified successfully");
 
             // Find transaction by orderCode
             String orderCode = String.valueOf(webhookRequest.getData().getOrderCode());
@@ -75,7 +82,7 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
                 transaction = transactionOpt.get();
             } else {
                 // Fallback: try find by bookingId if orderId is null (legacy data)
-                log.warn("⚠️ Transaction not found by orderCode: {}. Trying fallback to bookingId...", orderCode);
+                log.warn("Transaction not found by orderCode: {}. Trying fallback to bookingId...", orderCode);
                 try {
                     Integer bookingId = Integer.parseInt(orderCode);
                     List<Transaction> transactionsByBooking = transactionRepository.findByBookingId(bookingId);
@@ -88,33 +95,33 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
                         if (transaction.getOrderId() == null || transaction.getOrderId().isEmpty()) {
                             transaction.setOrderId(orderCode);
                             transactionRepository.save(transaction);
-                            log.info("🔧 Fixed null orderId for transaction {}", transaction.getId());
+                            log.info("Fixed null orderId for transaction {}", transaction.getId());
                         }
                     } else {
-                        log.error("❌ No transaction found for orderCode: {} (tried both orderId and bookingId)", orderCode);
+                        log.error("No transaction found for orderCode: {} (tried both orderId and bookingId)", orderCode);
                         return; // Gracefully skip this webhook
                     }
                 } catch (NumberFormatException e) {
-                    log.error("❌ OrderCode cannot be parsed as Integer: {}", orderCode);
+                    log.error("OrderCode cannot be parsed as Integer: {}", orderCode);
                     return; // Gracefully skip this webhook
                 }
             }
 
             if (transaction == null) {
-                log.error("❌ Transaction is null after all attempts for orderCode: {}", orderCode);
+                log.error("Transaction is null after all attempts for orderCode: {}", orderCode);
                 return;
             }
 
 
             // Check if already processed
             if ("SUCCESS".equals(transaction.getPaymentStatus())) {
-                log.info("ℹ️ Transaction {} already processed successfully", transaction.getId());
+                log.info("ℹTransaction {} already processed successfully", transaction.getId());
                 return;
             }
 
             // ========== HANDLE PAYMENT SUCCESS ==========
             if (isSuccess) {
-                log.info("✅ Processing SUCCESSFUL payment for orderCode: {}", orderCode);
+                log.info("Processing SUCCESSFUL payment for orderCode: {}", orderCode);
 
                 // Update transaction with webhook data
                 PayOSWebhookRequest.PayOSWebhookData data = webhookRequest.getData();
@@ -152,7 +159,7 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
                 booking.setStatus(new Status(8)); // PAID
                 bookingRepository.save(booking);
 
-                log.info("✅ Booking {} status updated to PAID", booking.getId());
+                log.info("Booking {} status updated to PAID", booking.getId());
 
                 // ========== MARK PROMOTION AS USED ==========
                 // When payment is successful, change UserPromotion.status from INACTIVE → USED
@@ -164,8 +171,8 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
 
             } else {
                 // ========== HANDLE PAYMENT FAILED ==========
-                log.warn("⚠️ Processing FAILED payment for orderCode: {}", orderCode);
-                log.warn("⚠️ Reason: {}", webhookRequest.getDesc());
+                log.warn("Processing FAILED payment for orderCode: {}", orderCode);
+                log.warn("Reason: {}", webhookRequest.getDesc());
 
                 transaction.setPaymentStatus("FAILED");
                 transaction.setMessage("Payment failed: " + webhookRequest.getDesc());
@@ -188,7 +195,7 @@ public class PaymentWebhookServiceImp implements PaymentWebhookService {
 
     @Override
     public Map<String, Object> getPaymentStatus(Integer bookingId) {
-        log.info("📊 Getting payment status for booking ID: {}", bookingId);
+        log.info("Getting payment status for booking ID: {}", bookingId);
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new RuntimeException("Booking not found: " + bookingId));
